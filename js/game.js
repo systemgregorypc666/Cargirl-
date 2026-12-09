@@ -6,68 +6,95 @@ window.addEventListener("keydown", (e) => { keys[e.key.toLowerCase()] = true; })
 window.addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; });
 
 const pilotoImg = new Image();
-pilotoImg.src = "assets/pilotos/piloto1.png";
+pilotoImg.src = "1.jpg";
 let pilotoCargada = false;
 pilotoImg.onload = () => { pilotoCargada = true; };
 
-const carro = {
-  x: 400,
-  y: 250,
-  w: 50,
-  h: 28,
-  angulo: 0,
+const estado = {
   velocidad: 0,
-  maxVel: 5,
-  aceleracion: 0.18,
-  friccion: 0.05,
-  giro: 0.055
+  maxVel: 8,
+  aceleracion: 0.22,
+  friccion: 0.08,
+  desplazamientoX: 0,
+  desplazamientoCarretera: 0,
+  inclinacion: 0
 };
 
 function actualizar() {
   if (keys["arrowup"] || keys["w"]) {
-    carro.velocidad = Math.min(carro.maxVel, carro.velocidad + carro.aceleracion);
+    estado.velocidad = Math.min(estado.maxVel, estado.velocidad + estado.aceleracion);
   } else if (keys["arrowdown"] || keys["s"]) {
-    carro.velocidad = Math.max(-carro.maxVel * 0.5, carro.velocidad - carro.aceleracion);
+    estado.velocidad = Math.max(-3, estado.velocidad - estado.aceleracion);
   } else {
-    if (Math.abs(carro.velocidad) < carro.friccion) carro.velocidad = 0;
-    else carro.velocidad -= Math.sign(carro.velocidad) * carro.friccion;
+    if (Math.abs(estado.velocidad) < estado.friccion) estado.velocidad = 0;
+    else estado.velocidad -= Math.sign(estado.velocidad) * estado.friccion;
   }
 
-  if (carro.velocidad !== 0) {
-    const dir = carro.velocidad >= 0 ? 1 : -1;
-    if (keys["arrowleft"] || keys["a"]) carro.angulo -= carro.giro * dir;
-    if (keys["arrowright"] || keys["d"]) carro.angulo += carro.giro * dir;
-  }
+  let giro = 0;
+  if (keys["arrowleft"] || keys["a"]) giro = -1;
+  if (keys["arrowright"] || keys["d"]) giro = 1;
 
-  carro.x += Math.cos(carro.angulo) * carro.velocidad;
-  carro.y += Math.sin(carro.angulo) * carro.velocidad;
+  estado.inclinacion += (giro * 0.06 - estado.inclinacion) * 0.2;
+  estado.desplazamientoX = Math.max(
+    -140,
+    Math.min(140, estado.desplazamientoX + giro * (estado.velocidad !== 0 ? 4 : 1.5))
+  );
 
-  carro.x = Math.max(carro.w / 2, Math.min(canvas.width - carro.w / 2, carro.x));
-  carro.y = Math.max(carro.h / 2, Math.min(canvas.height - carro.h / 2, carro.y));
+  estado.desplazamientoCarretera = (estado.desplazamientoCarretera + estado.velocidad * 6) % 80;
 }
 
-function dibujar() {
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
+function dibujarCarretera() {
+  // Cielo / horizonte
+  ctx.fillStyle = "#1d2738";
+  ctx.fillRect(0, 0, canvas.width, canvas.height * 0.42);
 
-  // Carro de prueba en pista
-  ctx.save();
-  ctx.translate(carro.x, carro.y);
-  ctx.rotate(carro.angulo);
-  ctx.fillStyle = "#ff5c8a";
-  ctx.fillRect(-carro.w / 2, -carro.h / 2, carro.w, carro.h);
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(carro.w / 4, -carro.h / 2, 6, carro.h); // frente
-  ctx.restore();
+  // Asfalto
+  ctx.fillStyle = "#343a46";
+  ctx.fillRect(0, canvas.height * 0.42, canvas.width, canvas.height * 0.58);
 
-  // Retrato de la piloto en la esquina inferior izquierda
-  if (pilotoCargada) {
-    ctx.drawImage(pilotoImg, 16, canvas.height - 146, 130, 130);
+  // Líneas de carretera moviéndose
+  ctx.strokeStyle = "#f4d03f";
+  ctx.lineWidth = 4;
+  for (let y = canvas.height * 0.45 + estado.desplazamientoCarretera; y < canvas.height; y += 80) {
+    ctx.beginPath();
+    ctx.moveTo(canvas.width / 2 - 4, y);
+    ctx.lineTo(canvas.width / 2 - 4, y + 36);
+    ctx.stroke();
   }
+}
+
+function dibujarPiloto() {
+  if (!pilotoCargada) return;
+
+  const ancho = 230;
+  const alto = 230;
+  const x = canvas.width / 2 - ancho / 2 + estado.desplazamientoX;
+  const y = canvas.height - alto + 10;
+
+  ctx.save();
+  ctx.translate(x + ancho / 2, y + alto / 2);
+  ctx.rotate(estado.inclinacion);
+  ctx.drawImage(pilotoImg, -ancho / 2, -alto / 2, ancho, alto);
+  ctx.restore();
+}
+
+function dibujarHUD() {
+  ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
+  ctx.fillRect(14, 14, 210, 56);
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "15px sans-serif";
+  ctx.fillText(`Velocidad: ${Math.abs(estado.velocidad * 15).toFixed(0)} km/h`, 24, 37);
+  ctx.font = "12px sans-serif";
+  ctx.fillStyle = "#cbd5e1";
+  ctx.fillText("Flechas / WASD para conducir", 24, 57);
 }
 
 function bucle() {
   actualizar();
-  dibujar();
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  dibujarCarretera();
+  dibujarPiloto();
+  dibujarHUD();
   requestAnimationFrame(bucle);
 }
 
